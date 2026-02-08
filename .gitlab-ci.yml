@@ -23,12 +23,13 @@ build-app:
   tags:
     - st7-runner
   script:
-    - set -e
     - echo "Building application..."
     - python3 --version
-    - python3 -m ensurepip --upgrade
-    - python3 -m pip install --user -r requirements.txt
-    - export PATH="$HOME/.local/bin:$PATH"
+    # Install pip if missing
+    - apt-get update -qq
+    - apt-get install -y python3-pip
+    - pip3 install --upgrade pip
+    - pip3 install --user -r requirements.txt
     - echo "Build completed successfully"
   artifacts:
     paths:
@@ -46,11 +47,11 @@ run-tests:
   dependencies:
     - build-app
   script:
-    - set -e
     - echo "Running test suite..."
-    - python3 -m ensurepip --upgrade
-    - python3 -m pip install --user -r requirements.txt pytest
-    - export PATH="$HOME/.local/bin:$PATH"
+    - apt-get update -qq
+    - apt-get install -y python3-pip
+    - pip3 install --upgrade pip
+    - pip3 install --user -r requirements.txt
     - python3 -m pytest test_app.py -v || python3 -m unittest test_app.py -v
     - echo "All tests passed!"
   artifacts:

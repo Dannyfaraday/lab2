@@ -15,8 +15,18 @@ ENV PYTHONUNBUFFERED=1 \
 # Copy requirements first (for layer caching)
 COPY requirements.txt .
 
-# Install dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# Install pip and dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3-venv \
+        python3-dev \
+        build-essential \
+        curl \
+    && python -m ensurepip \
+    && python -m pip install --upgrade pip setuptools wheel \
+    && pip install --no-cache-dir -r requirements.txt \
+    && apt-get remove -y python3-dev build-essential curl \
+    && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy application files
 COPY app.py .

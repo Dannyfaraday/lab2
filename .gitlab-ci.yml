@@ -27,17 +27,15 @@ build-app:
   script:
     - echo "Building application..."
     - python3 --version
-    # Create virtual environment
-    - python3 -m venv $VENV_PATH
-    - source $VENV_PATH/bin/activate
-    - pip install --upgrade pip
-    - pip install -r requirements.txt
+    - python3 -m venv venv
+    - source venv/bin/activate
+    - pip install --upgrade pip setuptools wheel
+    - pip install --prefer-binary -r requirements.txt
     - echo "Build completed successfully"
   artifacts:
     paths:
       - app.py
       - requirements.txt
-      - $VENV_PATH
     expire_in: 1 hour
 
 # -------------------

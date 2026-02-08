@@ -81,29 +81,33 @@ docker-push-image:
     - master
     - main
 
+#deploy-production
 deploy-production:
   stage: deploy
   tags:
     - st7-runner
   dependencies:
     - docker-push-image
-  script:
-    - echo "Deploying to production server..."
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker stop st7-calculator || true"
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker rm st7-calculator || true"
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker pull $DOCKER_IMAGE:$DOCKER_TAG"
-    - >
-      ssh $DEPLOY_USER@$DEPLOY_HOST
-      "docker run -d
-      --name st7-calculator
-      --restart unless-stopped
-      -p $APP_PORT:8080
-      -e APP_VERSION=$CI_COMMIT_SHORT_SHA
+  script: |
+    echo "Deploying to production server..."
+
+    ssh $DEPLOY_USER@$DEPLOY_HOST "docker stop st7-calculator || true"
+    ssh $DEPLOY_USER@$DEPLOY_HOST "docker rm st7-calculator || true"
+
+    ssh $DEPLOY_USER@$DEPLOY_HOST "docker pull $DOCKER_IMAGE:$DOCKER_TAG"
+
+    ssh $DEPLOY_USER@$DEPLOY_HOST "docker run -d \
+      --name st7-calculator \
+      --restart unless-stopped \
+      -p $APP_PORT:8080 \
+      -e APP_VERSION=$CI_COMMIT_SHORT_SHA \
       $DOCKER_IMAGE:$DOCKER_TAG"
-    - sleep 5
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker ps | grep st7-calculator"
-    - echo "Deployment completed successfully!"
-    - echo "Application available at: http://$DEPLOY_HOST:$APP_PORT"
+
+    sleep 5
+    ssh $DEPLOY_USER@$DEPLOY_HOST "docker ps | grep st7-calculator"
+
+    echo "Deployment completed successfully!"
+    echo "Application available at: http://$DEPLOY_HOST:$APP_PORT"
   environment:
     name: production
     url: http://st7-deploy:8080

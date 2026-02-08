@@ -8,6 +8,8 @@ variables:
   DEPLOY_HOST: "st7-deploy"
   APP_PORT: "8080"
 
+image: python:3.12-slim
+
 stages:
   - build
   - test
@@ -25,11 +27,7 @@ build-app:
   script:
     - echo "Building application..."
     - python3 --version
-    # Install pip if missing
-    - apt-get update -qq
-    - apt-get install -y python3-pip
-    - pip3 install --upgrade pip
-    - pip3 install --user -r requirements.txt
+    - pip install --user -r requirements.txt
     - echo "Build completed successfully"
   artifacts:
     paths:

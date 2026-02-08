@@ -1,14 +1,15 @@
 # ST7 CI/CD Pipeline Configuration
 # GitLab CI/CD Pipeline for Calculator App
 
+image: python:3.12-slim  # Python + pip already included
+
 variables:
   DOCKER_IMAGE: "dannyfaraday/st7-calculator"
   DOCKER_TAG: "latest"
   DEPLOY_USER: "deploy"
   DEPLOY_HOST: "st7-deploy"
+  DEPLOY_PATH: "/opt/apps"
   APP_PORT: "8080"
-
-image: python:3.12-slim
 
 stages:
   - build
@@ -17,9 +18,7 @@ stages:
   - docker-push
   - deploy
 
-########################
-# BUILD STAGE
-########################
+# Build Application
 build-app:
   stage: build
   tags:
@@ -35,9 +34,7 @@ build-app:
       - requirements.txt
     expire_in: 1 hour
 
-########################
-# TEST STAGE
-########################
+# Run Tests
 run-tests:
   stage: test
   tags:
@@ -46,18 +43,15 @@ run-tests:
     - build-app
   script:
     - echo "Running test suite..."
-    - apt-get update -qq
-    - apt-get install -y python3-pip
-    - pip3 install --upgrade pip
-    - pip3 install --user -r requirements.txt
+    - pip install --user -r requirements.txt
     - python3 -m pytest test_app.py -v || python3 -m unittest test_app.py -v
     - echo "All tests passed!"
   artifacts:
+    reports:
+      junit: test-results.xml
     when: always
 
-########################
-# DOCKER BUILD
-########################
+# Build Docker Image
 docker-build-image:
   stage: docker-build
   tags:
@@ -65,16 +59,13 @@ docker-build-image:
   dependencies:
     - build-app
   script:
-    - set -e
     - echo "Building Docker image..."
-    - docker version
     - docker build -t $DOCKER_IMAGE:$DOCKER_TAG .
     - docker build -t $DOCKER_IMAGE:$CI_COMMIT_SHORT_SHA .
+    - echo "Docker image built successfully"
     - docker images | grep st7-calculator
 
-########################
-# DOCKER PUSH
-########################
+# Push to Docker Hub
 docker-push-image:
   stage: docker-push
   tags:
@@ -82,20 +73,17 @@ docker-push-image:
   dependencies:
     - docker-build-image
   script:
-    - set -e
     - echo "Logging into Docker Hub..."
-    - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
-    - echo "Pushing Docker images..."
+    - echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
+    - echo "Pushing Docker image to registry..."
     - docker push $DOCKER_IMAGE:$DOCKER_TAG
     - docker push $DOCKER_IMAGE:$CI_COMMIT_SHORT_SHA
-    - echo "Docker images pushed successfully"
+    - echo "Image pushed successfully"
   only:
     - master
     - main
 
-########################
-# DEPLOY
-########################
+# Deploy to Production
 deploy-production:
   stage: deploy
   tags:
@@ -103,12 +91,7 @@ deploy-production:
   dependencies:
     - docker-push-image
   script: |
-    set -e
     echo "Deploying to production server..."
-
-    mkdir -p ~/.ssh
-    chmod 700 ~/.ssh
-    ssh-keyscan -H $DEPLOY_HOST >> ~/.ssh/known_hosts
 
     ssh $DEPLOY_USER@$DEPLOY_HOST "docker stop st7-calculator || true"
     ssh $DEPLOY_USER@$DEPLOY_HOST "docker rm st7-calculator || true"

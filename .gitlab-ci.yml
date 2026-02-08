@@ -21,7 +21,7 @@ stages:
 # ----------------------------
 build-app:
   stage: build
-  image: python:3.12-slim
+  image: python:3.12-slim  # Python environment included
   tags:
     - st7-runner
   script:
@@ -43,13 +43,9 @@ run-tests:
   image: python:3.12-slim
   tags:
     - st7-runner
-  dependencies:
-    - build-app
   script:
-    - echo "Running test suite..."
     - pip install --user -r requirements.txt
     - python -m pytest test_app.py -v || python -m unittest test_app.py -v
-    - echo "All tests passed!"
   artifacts:
     reports:
       junit: test-results.xml

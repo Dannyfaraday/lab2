@@ -1,13 +1,14 @@
-# ST7 CI/CD Pipeline Configuration for Calculator App
-# Using Docker images for clean builds
+# ST7 CI/CD Pipeline Configuration
+# GitLab CI/CD Pipeline for Calculator App (Shell Runner + Python venv)
 
 variables:
-  DOCKER_IMAGE: "dannyfaraday/st7-calculator"
+  DOCKER_IMAGE: "dannyfaraday/st7-calculator"  
   DOCKER_TAG: "latest"
   DEPLOY_USER: "deploy"
   DEPLOY_HOST: "st7-deploy"
   DEPLOY_PATH: "/opt/apps"
   APP_PORT: "8080"
+  VENV_PATH: "venv"
 
 stages:
   - build
@@ -16,9 +17,9 @@ stages:
   - docker-push
   - deploy
 
-# ----------------------------
+# -------------------
 # Build Application
-# ----------------------------
+# -------------------
 build-app:
   stage: build
   tags:
@@ -26,17 +27,22 @@ build-app:
   script:
     - echo "Building application..."
     - python3 --version
-    - pip3 install --user -r requirements.txt
+    # Create virtual environment
+    - python3 -m venv $VENV_PATH
+    - source $VENV_PATH/bin/activate
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
     - echo "Build completed successfully"
   artifacts:
     paths:
       - app.py
       - requirements.txt
+      - $VENV_PATH
     expire_in: 1 hour
 
-# ----------------------------
+# -------------------
 # Run Tests
-# ----------------------------
+# -------------------
 run-tests:
   stage: test
   tags:
@@ -45,41 +51,35 @@ run-tests:
     - build-app
   script:
     - echo "Running test suite..."
-    - pip3 install --user -r requirements.txt
-    - python3 -m pytest test_app.py -v || python3 -m unittest test_app.py -v
+    - source $VENV_PATH/bin/activate
+    - python -m pytest test_app.py -v || python -m unittest test_app.py -v
     - echo "All tests passed!"
   artifacts:
     reports:
       junit: test-results.xml
     when: always
 
-# ----------------------------
+# -------------------
 # Build Docker Image
-# ----------------------------
+# -------------------
 docker-build-image:
   stage: docker-build
-  image: docker:24.0.2
-  services:
-    - docker:dind
   tags:
     - st7-runner
+  dependencies:
+    - build-app
   script:
     - echo "Building Docker image..."
     - docker build -t $DOCKER_IMAGE:$DOCKER_TAG .
     - docker build -t $DOCKER_IMAGE:$CI_COMMIT_SHORT_SHA .
+    - echo "Docker image built successfully"
     - docker images | grep st7-calculator
-  only:
-    - master
-    - main
 
-# ----------------------------
+# -------------------
 # Push Docker Image
-# ----------------------------
+# -------------------
 docker-push-image:
   stage: docker-push
-  image: docker:24.0.2
-  services:
-    - docker:dind
   tags:
     - st7-runner
   dependencies:
@@ -87,36 +87,37 @@ docker-push-image:
   script:
     - echo "Logging into Docker Hub..."
     - echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
-    - echo "Pushing Docker image..."
+    - echo "Pushing Docker image to registry..."
     - docker push $DOCKER_IMAGE:$DOCKER_TAG
     - docker push $DOCKER_IMAGE:$CI_COMMIT_SHORT_SHA
-    - echo "Docker image pushed successfully"
+    - echo "Image pushed successfully"
   only:
     - master
     - main
 
-# ----------------------------
+# -------------------
 # Deploy to Production
-# ----------------------------
+# -------------------
 deploy-production:
   stage: deploy
-  image: alpine:latest
   tags:
     - st7-runner
   dependencies:
     - docker-push-image
-  before_script:
-    - apk add --no-cache openssh-client
-  script: |
-    echo "Deploying to production server..."
-    ssh $DEPLOY_USER@$DEPLOY_HOST "docker stop st7-calculator || true"
-    ssh $DEPLOY_USER@$DEPLOY_HOST "docker rm st7-calculator || true"
-    ssh $DEPLOY_USER@$DEPLOY_HOST "docker pull $DOCKER_IMAGE:$DOCKER_TAG"
-    ssh $DEPLOY_USER@$DEPLOY_HOST "docker run -d --name st7-calculator --restart unless-stopped -p $APP_PORT:8080 -e APP_VERSION=$CI_COMMIT_SHORT_SHA $DOCKER_IMAGE:$DOCKER_TAG"
-    sleep 5
-    ssh $DEPLOY_USER@$DEPLOY_HOST "docker ps | grep st7-calculator"
-    echo "Deployment completed successfully!"
-    echo "Application available at: http://$DEPLOY_HOST:$APP_PORT"
+  script:
+    - echo "Deploying to production server..."
+    # Stop and remove existing container
+    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker stop st7-calculator || true"
+    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker rm st7-calculator || true"
+    # Pull latest image
+    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker pull $DOCKER_IMAGE:$DOCKER_TAG"
+    # Run new container
+    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker run -d --name st7-calculator --restart unless-stopped -p $APP_PORT:8080 -e APP_VERSION=$CI_COMMIT_SHORT_SHA $DOCKER_IMAGE:$DOCKER_TAG"
+    # Verify deployment
+    - sleep 5
+    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker ps | grep st7-calculator"
+    - echo "Deployment completed successfully!"
+    - echo "Application available at: http://$DEPLOY_HOST:$APP_PORT"
   environment:
     name: production
     url: http://st7-deploy:8080

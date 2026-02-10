@@ -25,17 +25,23 @@ build-app:
   tags:
     - st7-runner
   script:
-    - echo "Building application..."
-    - python3 --version
-    - python3 -m venv venv
-    - source venv/bin/activate
-    - pip install --upgrade pip setuptools wheel
-    - pip install --prefer-binary -r requirements.txt
-    - echo "Build completed successfully"
+    - echo "Build job working dir:"
+    - pwd
+    - ls -la
+
+    - apt-get update
+    - apt-get install -y python3 python3-venv python3-pip
+
+    - python3 -m venv "$VENV_PATH"
+    - ls -la venv
+
+    - source "$VENV_PATH/bin/activate"
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+
   artifacts:
     paths:
-      - app.py
-      - requirements.txt
+      - venv/
     expire_in: 1 hour
 
 # -------------------
@@ -48,10 +54,16 @@ run-tests:
   dependencies:
     - build-app
   script:
-    - echo "Running test suite..."
-    - source $VENV_PATH/bin/activate
-    - python -m pytest test_app.py -v || python -m unittest test_app.py -v
-    - echo "All tests passed!"
+    - echo "Test job working dir:"
+    - pwd
+    - ls -la
+
+    - ls -la venv || echo "❌ venv missing"
+
+    - source "$VENV_PATH/bin/activate"
+    - python -V
+    - pytest -v || python -m unittest
+  
   artifacts:
     reports:
       junit: test-results.xml

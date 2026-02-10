@@ -8,7 +8,7 @@ variables:
   DEPLOY_HOST: "st7-deploy"
   DEPLOY_PATH: "/opt/apps"
   APP_PORT: "8080"
-  VENV_PATH: "venv"
+  VENV_PATH: "$CI_PROJECT_DIR/venv"
 
 stages:
   - build
@@ -20,19 +20,14 @@ stages:
 # -------------------
 # Build Application
 # -------------------
+
 build-app:
   stage: build
   tags:
     - st7-runner
   script:
-    - echo "Build job working dir:"
-    - pwd
-    - ls -la
-
-    - apt-get update
-    - apt-get install -y python3 python3-venv python3-pip
-
-    - python3 -m venv "$VENV_PATH"
+    - python -V
+    - python -m venv "$VENV_PATH"
     - ls -la venv
 
     - source "$VENV_PATH/bin/activate"
@@ -54,15 +49,12 @@ run-tests:
   dependencies:
     - build-app
   script:
-    - echo "Test job working dir:"
-    - pwd
     - ls -la
-
-    - ls -la venv || echo "❌ venv missing"
+    - ls -la venv
 
     - source "$VENV_PATH/bin/activate"
     - python -V
-    - pytest -v || python -m unittest
+    - pytest -v
   
   artifacts:
     reports:

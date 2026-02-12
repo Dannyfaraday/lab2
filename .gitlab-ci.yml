@@ -97,11 +97,10 @@ deploy-production:
     - ssh $DEPLOY_USER@$DEPLOY_HOST "docker run -d --name st7-calculator --restart unless-stopped -p $APP_PORT:8080 -e APP_VERSION=$CI_COMMIT_SHORT_SHA $DOCKER_IMAGE:$DOCKER_TAG"
     - ssh $DEPLOY_USER@$DEPLOY_HOST "docker ps | grep st7-calculator"
     - echo "Deployment completed successfully!"
-    - echo "Application available at: http://$DEPLOY_HOST:$APP_PORT"
+    - echo "Application available at http://$DEPLOY_HOST:$APP_PORT"
   environment:
     name: production
     url: http://st7-deploy:8080
   only:
     - master
     - main
-# Fixed indentation Thu Feb 12 01:07:41 PM UTC 2026

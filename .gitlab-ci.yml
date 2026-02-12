@@ -1,13 +1,32 @@
-# ST7 CI/CD Pipeline Configuration
-# GitLab CI/CD Pipeline for Calculator App
+# ST7 Advanced CI/CD Pipeline Configuration
+# Version: 2.0 with Ansible, Multi-branch, and Optimizations
 
 variables:
-  DOCKER_IMAGE: "dannyfaraday/st7-calculator"  
+  DOCKER_IMAGE: "dannyfaraday/st7-calculator"
   DOCKER_TAG: "latest"
   DEPLOY_USER: "deploy"
   DEPLOY_HOST: "st7-deploy"
   DEPLOY_PATH: "/opt/apps"
   APP_PORT: "8080"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+# Define pipeline execution rules
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      variables:
+        DEPLOY_ENV: "production"
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      variables:
+        DEPLOY_ENV: "production"
+    - when: always
+
+# Cache configuration for faster builds
+cache:
+  key: ${CI_COMMIT_REF_SLUG}
+  paths:
+    - .cache/pip
+    - venv/
 
 stages:
   - build
@@ -21,15 +40,27 @@ build-app:
   stage: build
   tags:
     - st7-runner
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/pip
+      - venv/
+    policy: pull-push
+  before_script:
+    - python3 -m venv venv
+    - source venv/bin/activate
   script:
-    - echo "Building application..."
+    - echo "Building application for branch $CI_COMMIT_BRANCH..."
     - python3 --version
-    - pip3 install --user --break-system-packages -r requirements.txt
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
     - echo "Build completed successfully"
   artifacts:
     paths:
       - app.py
       - requirements.txt
+      - Dockerfile
+      - venv/
     expire_in: 1 hour
 
 # Run Tests
@@ -37,11 +68,20 @@ run-tests:
   stage: test
   tags:
     - st7-runner
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/pip
+      - venv/
+    policy: pull
   dependencies:
     - build-app
+  needs:
+    - build-app
+  before_script:
+    - source venv/bin/activate
   script:
     - echo "Running test suite..."
-    - pip3 install --user --break-system-packages -r requirements.txt
     - python3 -m pytest test_app.py -v || python3 -m unittest test_app.py -v
     - echo "All tests passed!"
   artifacts:
@@ -56,10 +96,14 @@ docker-build-image:
     - st7-runner
   dependencies:
     - build-app
+  needs:
+    - build-app
+    - run-tests
   script:
-    - echo "Building Docker image..."
+    - echo "Building Docker image for $CI_COMMIT_BRANCH..."
     - docker build -t $DOCKER_IMAGE:$DOCKER_TAG .
     - docker build -t $DOCKER_IMAGE:$CI_COMMIT_SHORT_SHA .
+    - docker build -t $DOCKER_IMAGE:$CI_COMMIT_BRANCH .
     - echo "Docker image built successfully"
     - docker images | grep st7-calculator
 
@@ -68,37 +112,38 @@ docker-push-image:
   stage: docker-push
   tags:
     - st7-runner
-  dependencies:
+  needs:
     - docker-build-image
   script:
     - echo "Logging into Docker Hub..."
     - echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
-    - echo "Pushing Docker image to registry..."
+    - echo "Pushing Docker images..."
     - docker push $DOCKER_IMAGE:$DOCKER_TAG
     - docker push $DOCKER_IMAGE:$CI_COMMIT_SHORT_SHA
-    - echo "Image pushed successfully"
+    - docker push $DOCKER_IMAGE:$CI_COMMIT_BRANCH
+    - echo "All tags pushed successfully"
   only:
     - master
     - main
 
-# Deploy to Production
+# Deploy using Ansible
 deploy-production:
   stage: deploy
   tags:
     - st7-runner
-  dependencies:
+  needs:
     - docker-push-image
+  before_script:
+    - pip3 install --user --break-system-packages ansible docker
+    - export PATH=$PATH:/home/gitlab-runner/.local/bin
   script:
-    - echo "Deploying to production server..."
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker stop st7-calculator || true"
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker rm st7-calculator || true"
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker pull $DOCKER_IMAGE:$DOCKER_TAG"
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker run -d --name st7-calculator --restart unless-stopped -p $APP_PORT:8080 -e APP_VERSION=$CI_COMMIT_SHORT_SHA $DOCKER_IMAGE:$DOCKER_TAG"
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "docker ps | grep st7-calculator"
-    - echo "Deployment completed successfully!"
-    - echo "Application available at http://$DEPLOY_HOST:$APP_PORT"
+    - echo "Deploying to $DEPLOY_ENV environment..."
+    - cd ansible
+    - ansible-playbook deploy.yml -i inventory.ini -e "DOCKER_IMAGE=$DOCKER_IMAGE" -e "DOCKER_TAG=$CI_COMMIT_BRANCH" -e "APP_PORT=$APP_PORT" -e "CI_COMMIT_SHORT_SHA=$CI_COMMIT_SHORT_SHA" -v
+    - echo "Deployment to $DEPLOY_ENV completed!"
+    - echo "Application URL: http://$DEPLOY_HOST:$APP_PORT"
   environment:
-    name: production
+    name: $DEPLOY_ENV
     url: http://st7-deploy:8080
   only:
     - master

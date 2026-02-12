@@ -10,7 +10,6 @@ variables:
   APP_PORT: "8080"
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
 
-# Define pipeline execution rules
 workflow:
   rules:
     - if: '$CI_COMMIT_BRANCH == "master"'
@@ -21,7 +20,6 @@ workflow:
         DEPLOY_ENV: "production"
     - when: always
 
-# Cache configuration for faster builds
 cache:
   key: ${CI_COMMIT_REF_SLUG}
   paths:
@@ -35,7 +33,6 @@ stages:
   - docker-push
   - deploy
 
-# Build Application
 build-app:
   stage: build
   tags:
@@ -63,7 +60,6 @@ build-app:
       - venv/
     expire_in: 1 hour
 
-# Run Tests
 run-tests:
   stage: test
   tags:
@@ -89,7 +85,6 @@ run-tests:
       junit: test-results.xml
     when: always
 
-# Build Docker Image
 docker-build-image:
   stage: docker-build
   tags:
@@ -107,7 +102,6 @@ docker-build-image:
     - echo "Docker image built successfully"
     - docker images | grep st7-calculator
 
-# Push to Docker Hub
 docker-push-image:
   stage: docker-push
   tags:
@@ -126,7 +120,6 @@ docker-push-image:
     - master
     - main
 
-# Deploy using Ansible
 deploy-production:
   stage: deploy
   tags:
@@ -137,11 +130,10 @@ deploy-production:
     - pip3 install --user --break-system-packages ansible docker
     - export PATH=$PATH:/home/gitlab-runner/.local/bin
   script:
-    - echo "Deploying to $DEPLOY_ENV environment..."
+    - echo "Deploying to production..."
     - cd ansible
     - ansible-playbook deploy.yml -i inventory.ini -e "DOCKER_IMAGE=$DOCKER_IMAGE" -e "DOCKER_TAG=$CI_COMMIT_BRANCH" -e "APP_PORT=$APP_PORT" -e "CI_COMMIT_SHORT_SHA=$CI_COMMIT_SHORT_SHA" -v
-    - echo "Deployment to $DEPLOY_ENV completed!"
-    - echo "Application URL: http://$DEPLOY_HOST:$APP_PORT"
+    - echo "Deployment completed"
   environment:
     name: production
     url: http://st7-deploy:8080

@@ -128,7 +128,7 @@ deploy-production:
     - st7-runner
   script:
     - echo "Deploying via Ansible on remote server..."
-    - ssh $DEPLOY_USER@$DEPLOY_HOST "cd /home/daniel/ansible && ansible-playbook deploy.yml"
+    - ssh $DEPLOY_USER@$DEPLOY_HOST "cd /home/deploy/ansible && ansible-playbook deploy.yml"
   only:
     - main
     - master

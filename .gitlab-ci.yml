@@ -120,23 +120,15 @@ docker-push-image:
     - master
     - main
 
+
+
 deploy-production:
   stage: deploy
   tags:
     - st7-runner
-  needs:
-    - docker-push-image
-  before_script:
-    - pip3 install --user --break-system-packages ansible docker
-    - export PATH=$PATH:/home/gitlab-runner/.local/bin
   script:
-    - echo "Deploying to production..."
-    - cd ansible
-    - ansible-playbook deploy.yml -i inventory.ini -e "DOCKER_IMAGE=$DOCKER_IMAGE" -e "DOCKER_TAG=$CI_COMMIT_BRANCH" -e "APP_PORT=$APP_PORT" -e "CI_COMMIT_SHORT_SHA=$CI_COMMIT_SHORT_SHA" -v
-    - echo "Deployment completed"
-  environment:
-    name: production
-    url: http://st7-deploy:8080
+    - echo "Deploying via Ansible on remote server..."
+    - ssh $DEPLOY_USER@$DEPLOY_HOST "cd /home/daniel/ansible && ansible-playbook deploy.yml"
   only:
-    - master
     - main
+    - master

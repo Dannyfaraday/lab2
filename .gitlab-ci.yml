@@ -143,7 +143,7 @@ deploy-production:
     - echo "Deployment to $DEPLOY_ENV completed!"
     - echo "Application URL: http://$DEPLOY_HOST:$APP_PORT"
   environment:
-    name: $DEPLOY_ENV
+    name: production
     url: http://st7-deploy:8080
   only:
     - master
